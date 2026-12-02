@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 测试 / 缓存
+.pytest_cache/
+.coverage
+
+# 环境变量（别把密码提交上去）
+.env
+
+# 本地产物
+.screenshots/
+
+# IDE
+.vscode/
+.idea/
