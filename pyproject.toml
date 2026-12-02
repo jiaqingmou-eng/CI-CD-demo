@@ -10,6 +10,7 @@ requires-python = ">=3.13"
 dependencies = [
     "langgraph>=1.2",
     "langgraph-checkpoint-postgres>=2.0",
+    "psycopg[binary]>=3.2",
     "fastapi>=0.115",
     "uvicorn>=0.30",
     "pydantic>=2.0",

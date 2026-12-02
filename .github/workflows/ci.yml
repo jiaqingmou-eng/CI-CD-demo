@@ -48,12 +48,53 @@ jobs:
       contents: read
       packages: write
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: bienian
+          POSTGRES_PASSWORD: bienian
+          POSTGRES_DB: langgraph_demo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bienian"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
       - name: 计算小写镜像名（Docker 仓库名不允许大写）
         id: image
         run: echo "repo=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: 构建镜像（本地，暂不推送）
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          load: true
+          push: false
+          tags: ci-cd-demo:test
+
+      - name: 容器冒烟测试（确认镜像能真正启动并响应）
+        run: |
+          docker run -d --rm --name smoke --network host \
+            -e POSTGRES_URI=postgresql://bienian:bienian@localhost:5432/langgraph_demo \
+            ci-cd-demo:test
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/api/orders > /dev/null; then
+              echo "✅ 容器启动成功，接口正常响应"
+              docker rm -f smoke
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "❌ 容器冒烟测试失败，日志如下："
+          docker logs smoke
+          docker rm -f smoke
+          exit 1
 
       - name: 登录 GHCR
         uses: docker/login-action@v3
@@ -62,11 +103,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: 构建并推送镜像
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          push: true
-          tags: |
-            ghcr.io/${{ steps.image.outputs.repo }}:latest
-            ghcr.io/${{ steps.image.outputs.repo }}:${{ github.sha }}
+      - name: 推送镜像到 GHCR
+        run: |
+          IMAGE=ghcr.io/${{ steps.image.outputs.repo }}
+          docker tag ci-cd-demo:test "$IMAGE:latest"
+          docker tag ci-cd-demo:test "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:${{ github.sha }}"
